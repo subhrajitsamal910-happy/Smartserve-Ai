@@ -42,4 +42,7 @@ public class IdentityVerificationRecord {
     private LocalDateTime verifiedAt;
 
     private LocalDateTime expiresAt;
+
+    @Column(length = 500)
+    private String rejectionReason;
 }

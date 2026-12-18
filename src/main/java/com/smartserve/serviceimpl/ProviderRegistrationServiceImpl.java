@@ -1,8 +1,10 @@
 package com.smartserve.serviceimpl;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -80,7 +82,7 @@ public class ProviderRegistrationServiceImpl implements ProviderRegistrationServ
             throw new InvalidRegistrationRequestException("Complete provider registration data is required.");
         }
 
-        String email = request.getPersonal().getEmail().trim().toLowerCase();
+        String email = request.getPersonal().getEmail().trim().toLowerCase(Locale.ROOT);
         PasswordPolicy.validate(request.getPassword(), request.getConfirmPassword());
         if (userRepository.existsByEmail(email)) throw new DuplicateEmailException();
 
@@ -169,7 +171,7 @@ public class ProviderRegistrationServiceImpl implements ProviderRegistrationServ
             acceptance.setProviderProfile(profile);
             acceptance.setTermsVersion(currentTermsVersion);
             acceptance.setAccepted(true);
-            acceptance.setAcceptedAt(LocalDateTime.now());
+            acceptance.setAcceptedAt(LocalDateTime.now(ZoneOffset.UTC));
             termsRepository.save(acceptance);
 
             return new ProviderRegisterResponse(user.getId(), user.getFullName(), user.getEmail(),
@@ -202,7 +204,7 @@ public class ProviderRegistrationServiceImpl implements ProviderRegistrationServ
         document.setOriginalFileName(file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename());
         document.setContentType(file.getContentType() == null ? "application/octet-stream" : file.getContentType());
         document.setFileSize(file.getSize());
-        document.setUploadedAt(LocalDateTime.now());
+        document.setUploadedAt(LocalDateTime.now(ZoneOffset.UTC));
         providerDocumentRepository.save(document);
     }
 

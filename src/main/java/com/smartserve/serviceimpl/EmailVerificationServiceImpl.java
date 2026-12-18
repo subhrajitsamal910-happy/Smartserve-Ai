@@ -1,7 +1,9 @@
 package com.smartserve.serviceimpl;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,9 +19,11 @@ import com.smartserve.util.SecureHashUtil;
 @Service
 public class EmailVerificationServiceImpl implements EmailVerificationService {
     private final EmailVerificationRecordRepository repository;
+    private final Clock clock;
 
-    public EmailVerificationServiceImpl(EmailVerificationRecordRepository repository) {
+    public EmailVerificationServiceImpl(EmailVerificationRecordRepository repository, Clock clock) {
         this.repository = repository;
+        this.clock = clock;
     }
 
     @Override
@@ -27,15 +31,16 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
     public void consumeVerifiedToken(String email, String token) {
         if (email == null || token == null || token.isBlank()) throw new EmailNotVerifiedException();
         EmailVerificationRecord record = repository
-                .findByTokenHashAndEmailForUpdate(SecureHashUtil.sha256(token), email.trim().toLowerCase())
+                .findByTokenHashAndEmailForUpdate(SecureHashUtil.sha256(token), email.trim().toLowerCase(Locale.ROOT))
                 .orElseThrow(InvalidRegistrationTokenException::new);
         if (Boolean.TRUE.equals(record.getRevoked()) || record.getConsumedAt() != null) {
             throw new EmailNotVerifiedException();
         }
-        if (!record.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        if (!record.getExpiresAt().isAfter(now)) {
             throw new ExpiredRegistrationTokenException();
         }
-        record.setConsumedAt(LocalDateTime.now(ZoneOffset.UTC));
+        record.setConsumedAt(now);
         repository.save(record);
     }
 }

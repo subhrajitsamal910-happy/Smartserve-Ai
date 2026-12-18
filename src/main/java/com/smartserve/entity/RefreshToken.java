@@ -35,6 +35,12 @@ public class RefreshToken {
     @Column(nullable = false)
     private LocalDateTime expiryDate;
 
+    @Column(name = "session_created_at")
+    private LocalDateTime sessionCreatedAt;
+
+    @Column(name = "absolute_expiry_date")
+    private LocalDateTime absoluteExpiryDate;
+
     @Column(nullable = false)
     private Boolean revoked = false;
 

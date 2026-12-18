@@ -1,5 +1,7 @@
 package com.smartserve.serviceimpl;
 
+import java.util.Locale;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,7 +41,7 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
     @Override
     @Transactional
     public CustomerRegisterResponse register(CustomerRegisterRequest request) {
-        String email = request.getEmail().trim().toLowerCase();
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         PasswordPolicy.validate(request.getPassword(), request.getConfirmPassword());
         if (userRepository.existsByEmail(email)) throw new DuplicateEmailException();
 

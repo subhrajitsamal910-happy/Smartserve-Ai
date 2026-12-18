@@ -82,7 +82,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST,
                     "/api/auth/customer/register", "/api/auth/provider/register",
                     "/api/auth/send-otp", "/api/auth/resend-otp", "/api/auth/verify-otp",
-                    "/api/auth/login", "/api/auth/refresh-token").permitAll()
+                    "/api/auth/login", "/api/auth/refresh-token", "/api/auth/forgot-password",
+                    "/api/auth/resend-reset-otp", "/api/auth/verify-reset-otp", "/api/auth/reset-password").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/provider/**").hasRole("SERVICE_PROVIDER")
                 .requestMatchers("/api/customer/**").hasRole("USER")

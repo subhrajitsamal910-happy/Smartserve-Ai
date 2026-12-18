@@ -1,6 +1,5 @@
 package com.smartserve.controller;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -11,12 +10,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 
 import com.smartserve.dto.request.LoginRequest;
 import com.smartserve.dto.request.RefreshTokenRequest;
+import com.smartserve.dto.request.ForgotPasswordRequest;
+import com.smartserve.dto.request.VerifyResetOtpRequest;
+import com.smartserve.dto.request.ResetPasswordRequest;
 import com.smartserve.dto.request.SendOtpRequest;
 import com.smartserve.dto.request.VerifyOtpRequest;
 import com.smartserve.dto.response.ApiResponse;
 import com.smartserve.dto.response.AuthenticationResponse;
 import com.smartserve.dto.response.AuthenticatedUserResponse;
 import com.smartserve.service.AuthenticationService;
+import com.smartserve.service.PasswordResetService;
 import com.smartserve.service.RegistrationOtpService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,10 +33,13 @@ import jakarta.validation.Valid;
 public class AuthController {
     private final RegistrationOtpService otpService;
     private final AuthenticationService authenticationService;
+    private final PasswordResetService passwordResetService;
 
-    public AuthController(RegistrationOtpService otpService, AuthenticationService authenticationService) {
+    public AuthController(RegistrationOtpService otpService, AuthenticationService authenticationService,
+            PasswordResetService passwordResetService) {
         this.otpService = otpService;
         this.authenticationService = authenticationService;
+        this.passwordResetService = passwordResetService;
     }
 
     @PostMapping("/send-otp")
@@ -81,10 +87,59 @@ public class AuthController {
     @io.swagger.v3.oas.annotations.responses.ApiResponses({
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Login successful; access and refresh tokens returned"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Email or password is missing or invalid"),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Credentials are invalid or the account cannot log in")
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Invalid credentials; response data includes remainingAttempts"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "423", description = "Account is temporarily locked; response data includes remainingLockTime and lockedUntil")
     })
     public ResponseEntity<ApiResponse<AuthenticationResponse>> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Login successful", authenticationService.login(request)));
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Request password reset", description = "Public endpoint. Sends a short-lived reset OTP when the account is eligible; response does not disclose account existence.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "202", description = "Request accepted"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Email is invalid")
+    })
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResetService.requestOtp(request.getEmail());
+        return ResponseEntity.accepted().body(ApiResponse.success(
+                "If the address is eligible, a password reset code will be sent.", null));
+    }
+
+    @PostMapping("/resend-reset-otp")
+    @Operation(summary = "Resend password-reset OTP", description = "Public endpoint. Resends a code subject to cooldown and per-account send-window limits.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "202", description = "Request accepted"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Email is invalid")
+    })
+    public ResponseEntity<ApiResponse<Void>> resendResetOtp(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResetService.requestOtp(request.getEmail());
+        return ResponseEntity.accepted().body(ApiResponse.success(
+                "If the address is eligible, a password reset code will be sent.", null));
+    }
+
+    @PostMapping("/verify-reset-otp")
+    @Operation(summary = "Verify password-reset OTP", description = "Public endpoint. A valid six-digit OTP returns a short-lived, single-use reset authorization token; it does not change the password.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "OTP verified"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "OTP is invalid, expired, used, or attempt limit reached")
+    })
+    public ResponseEntity<ApiResponse<ResetOtpVerificationResponse>> verifyResetOtp(
+            @Valid @RequestBody VerifyResetOtpRequest request) {
+        String token = passwordResetService.verifyOtp(request.getEmail(), request.getOtp());
+        return ResponseEntity.ok(ApiResponse.success("Email verified. You may now reset your password.",
+                new ResetOtpVerificationResponse(token)));
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Reset password", description = "Public endpoint. Sets a new BCrypt-encoded password using a verified reset authorization token and revokes existing sessions.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Password updated"),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Reset token or password is invalid")
+    })
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetService.resetPassword(request);
+        return ResponseEntity.ok(ApiResponse.success("Password reset successfully.", null));
     }
 
     @PostMapping("/refresh-token")
@@ -123,4 +178,5 @@ public class AuthController {
     }
 
     public record RegistrationVerificationResponse(String registrationVerificationToken) { }
+    public record ResetOtpVerificationResponse(String resetToken) { }
 }

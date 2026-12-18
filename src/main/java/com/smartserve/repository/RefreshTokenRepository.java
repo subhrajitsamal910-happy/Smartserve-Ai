@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -15,4 +16,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     Optional<RefreshToken> findByTokenForUpdate(@Param("token") String token);
 
     List<RefreshToken> findAllByUserId(Long userId);
+
+    @Modifying
+    @Query("update RefreshToken token set token.revoked = true where token.user.id = :userId and token.revoked = false")
+    int revokeAllByUserId(@Param("userId") Long userId);
 }

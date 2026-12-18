@@ -1,6 +1,9 @@
 package com.smartserve.security;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,12 +24,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final Clock clock;
 
     public JwtAuthenticationFilter(JwtService jwtService, CustomUserDetailsService userDetailsService,
-            RefreshTokenRepository refreshTokenRepository) {
+            RefreshTokenRepository refreshTokenRepository, Clock clock) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.clock = clock;
     }
 
     @Override
@@ -54,9 +59,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     Object sessionIdClaim = claims.get("sid");
                     Long userId = userIdClaim instanceof Number number ? number.longValue() : null;
                     Long sessionId = sessionIdClaim instanceof Number number ? number.longValue() : null;
+                    LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
                     if (userId != null && sessionId != null && refreshTokenRepository.findById(sessionId)
                             .filter(session -> !Boolean.TRUE.equals(session.getRevoked())
-                                    && session.getExpiryDate().isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC))
+                                    && sessionExpiry(session).isAfter(now)
                                     && session.getUser().getId().equals(userId)).isPresent()) {
                         SmartServeUserDetails loaded = (SmartServeUserDetails) userDetailsService
                                 .loadUserByUsername(claims.getSubject());
@@ -76,5 +82,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(request, response);
+    }
+
+    private LocalDateTime sessionExpiry(com.smartserve.entity.RefreshToken session) {
+        return session.getAbsoluteExpiryDate() != null ? session.getAbsoluteExpiryDate() : LocalDateTime.MIN;
     }
 }

@@ -1,6 +1,8 @@
 package com.smartserve.entity;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,12 +38,20 @@ public class ProviderProfile {
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
+    @Column(length = 100) private String firstName;
+    @Column(length = 100) private String lastName;
+    @Enumerated(EnumType.STRING)
+    @Column(length = 24)
+    private Gender gender;
+    private LocalDate dateOfBirth;
+
     @Column(length = 15) private String alternateMobileNumber;
 
     @Column(nullable = false, length = 150) private String businessName;
     @Column(nullable = false, length = 50) private String businessType;
     @Column(nullable = false, length = 1000) private String businessDescription;
     @Column(nullable = false) private Integer yearsOfExperience;
+    @Column(length = 150) private String qualification;
     @Column(length = 15) private String businessContactNumber;
     @Column(length = 150) private String businessEmail;
     @Column(length = 255) private String businessLogo;
@@ -60,9 +70,16 @@ public class ProviderProfile {
     @Column(nullable = false, length = 20)
     private ProviderApprovalStatus approvalStatus = ProviderApprovalStatus.PENDING;
 
+    private LocalDateTime approvalDate;
+    @Column(length = 500) private String approvalRejectionReason;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private IdentityVerificationStatus identityVerificationStatus = IdentityVerificationStatus.PENDING;
+
+    private LocalDateTime verificationSubmittedAt;
+    private LocalDateTime verificationDecisionAt;
+    @Column(length = 500) private String verificationRejectionReason;
 
     @Column(length = 255)
     private String identityVerificationReference;
@@ -76,7 +93,11 @@ public class ProviderProfile {
     private LocalDateTime updatedAt;
 
     @PrePersist
-    protected void onCreate() { createdAt = LocalDateTime.now(); updatedAt = createdAt; }
+    protected void onCreate() {
+        createdAt = LocalDateTime.now(ZoneOffset.UTC);
+        updatedAt = createdAt;
+        if (verificationSubmittedAt == null) verificationSubmittedAt = createdAt;
+    }
     @PreUpdate
-    protected void onUpdate() { updatedAt = LocalDateTime.now(); }
+    protected void onUpdate() { updatedAt = LocalDateTime.now(ZoneOffset.UTC); }
 }
