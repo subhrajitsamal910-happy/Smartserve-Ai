@@ -28,6 +28,7 @@ import com.smartserve.entity.Role;
 import com.smartserve.entity.RoleName;
 import com.smartserve.entity.User;
 import com.smartserve.repository.CustomerProfileRepository;
+import com.smartserve.notification.repository.NotificationRepository;
 import com.smartserve.repository.ProviderProfileRepository;
 import com.smartserve.repository.RoleRepository;
 import com.smartserve.repository.UserRepository;
@@ -50,6 +51,7 @@ class MarketplaceBookingIntegrationTest {
     @Autowired private RoleRepository roles;
     @Autowired private CustomerProfileRepository customerProfiles;
     @Autowired private ProviderProfileRepository providerProfiles;
+    @Autowired private NotificationRepository notifications;
     @Autowired private PasswordEncoder passwordEncoder;
 
     @Test
@@ -109,6 +111,7 @@ class MarketplaceBookingIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.bookingPrice").value(75.0)).andReturn();
         long bookingId = read(bookingResult).path("data").path("id").asLong();
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByEventKey("booking:" + bookingId + ":booking_created"));
         mockMvc.perform(get("/api/customer/bookings/{id}", bookingId).header("Authorization", bearer(otherToken)))
                 .andExpect(status().isNotFound());
 
@@ -125,6 +128,7 @@ class MarketplaceBookingIntegrationTest {
                         .header("Authorization", bearer(providerToken)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ACCEPTED"))
                 .andExpect(jsonPath("$.data.bookingPrice").value(75.0));
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByEventKey("booking:" + bookingId + ":booking_accepted"));
         mockMvc.perform(patch("/api/provider/bookings/{id}/accept", overlapId)
                         .header("Authorization", bearer(providerToken)))
                 .andExpect(status().isConflict());
@@ -134,8 +138,10 @@ class MarketplaceBookingIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CONFIRMED"));
         mockMvc.perform(patch("/api/provider/bookings/{id}/start", bookingId).header("Authorization", bearer(providerToken)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByEventKey("booking:" + bookingId + ":service_started"));
         mockMvc.perform(patch("/api/provider/bookings/{id}/complete", bookingId).header("Authorization", bearer(providerToken)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("COMPLETED"));
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByEventKey("booking:" + bookingId + ":service_completed"));
         mockMvc.perform(patch("/api/customer/bookings/{id}/cancel", bookingId)
                         .header("Authorization", bearer(customerToken)).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"No longer required\"}"))
@@ -146,6 +152,7 @@ class MarketplaceBookingIntegrationTest {
                         .header("Authorization", bearer(otherToken)).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Customer plans changed\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CANCELLED"));
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByEventKey("booking:" + overlapId + ":booking_cancelled"));
         mockMvc.perform(get("/api/admin/bookings/{id}", bookingId).header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("COMPLETED"));
         mockMvc.perform(get("/api/admin/bookings/statistics").header("Authorization", bearer(adminToken)))
@@ -163,6 +170,24 @@ class MarketplaceBookingIntegrationTest {
         mockMvc.perform(get("/api/customer/services/search").param("query", "leak")
                         .header("Authorization", bearer(customerToken)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content.length()").value(0));
+
+        mockMvc.perform(patch("/api/admin/providers/{id}/reject", pendingProvider.getId())
+                        .header("Authorization", bearer(adminToken)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Application review incomplete\"}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByRecipientIdAndNotificationType(
+                otherProvider.getId(), com.smartserve.notification.enums.NotificationType.PROVIDER_REJECTED));
+        mockMvc.perform(patch("/api/admin/providers/{id}/suspend", providerProfile.getId())
+                        .header("Authorization", bearer(adminToken)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Temporary policy review\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/admin/providers/{id}/activate", providerProfile.getId())
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByRecipientIdAndNotificationType(
+                provider.getId(), com.smartserve.notification.enums.NotificationType.ACCOUNT_SUSPENDED));
+        org.junit.jupiter.api.Assertions.assertTrue(notifications.existsByRecipientIdAndNotificationType(
+                provider.getId(), com.smartserve.notification.enums.NotificationType.ACCOUNT_REACTIVATED));
     }
 
     private User user(String email, RoleName roleName) {

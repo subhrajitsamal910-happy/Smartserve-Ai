@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,8 @@ import com.smartserve.dto.response.*;
 import com.smartserve.entity.*;
 import com.smartserve.exception.*;
 import com.smartserve.repository.*;
+import com.smartserve.notification.enums.NotificationType;
+import com.smartserve.notification.service.NotificationRequestedEvent;
 
 @Service
 @PreAuthorize("hasRole('ADMIN')")
@@ -30,14 +33,16 @@ public class AdminManagementService {
     private final ProviderServiceRepository providerServices;
     private final AdminAuditLogRepository audits;
     private final ProviderProfileService providerProfileService;
+    private final ApplicationEventPublisher events;
 
     public AdminManagementService(UserRepository users, CustomerProfileRepository customers,
             ProviderProfileRepository providers, ProviderDocumentRepository documents,
             ProviderServiceRepository providerServices, AdminAuditLogRepository audits,
-            ProviderProfileService providerProfileService) {
+            ProviderProfileService providerProfileService, ApplicationEventPublisher events) {
         this.users = users; this.customers = customers; this.providers = providers;
         this.documents = documents; this.providerServices = providerServices; this.audits = audits;
         this.providerProfileService = providerProfileService;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -142,6 +147,11 @@ public class AdminManagementService {
         p.setApprovalStatus(approve?ProviderApprovalStatus.APPROVED:ProviderApprovalStatus.REJECTED); p.setApprovalDate(now);
         p.setApprovalRejectionReason(approve?null:reason.trim());
         audit(admin,approve?AdminActionType.PROVIDER_APPROVED:AdminActionType.PROVIDER_REJECTED,AuditTargetType.PROVIDER,id,previous,p.getApprovalStatus().name(),approve?null:reason.trim());
+        publishProviderNotification(p, approve ? NotificationType.PROVIDER_APPROVED : NotificationType.PROVIDER_REJECTED,
+                approve ? "Provider account approved" : "Provider application update",
+                approve ? "Your service provider account has been approved. Provider features are now available." :
+                        "Your service provider application was not approved. Please review your account and contact support if you need assistance.",
+                "provider:" + id + ":approval:" + p.getApprovalStatus().name() + ":" + now);
         return providerDto(p);
     }
 
@@ -149,16 +159,26 @@ public class AdminManagementService {
     public AdminProviderResponse suspend(long adminId,long id,String reason) {
         validateReason(reason); User admin=admin(adminId); ProviderProfile p=findProviderForUpdate(id);
         if (!active(p.getUser())) throw new ProviderProfileConflictException("Provider account is already inactive.");
-        p.getUser().setIsActive(false); p.setSuspendedAt(LocalDateTime.now(ZoneOffset.UTC)); p.setSuspensionReason(reason.trim());
-        audit(admin,AdminActionType.PROVIDER_SUSPENDED,AuditTargetType.PROVIDER,id,"ACTIVE","SUSPENDED",reason.trim()); return providerDto(p);
+        LocalDateTime changedAt = LocalDateTime.now(ZoneOffset.UTC);
+        p.getUser().setIsActive(false); p.setSuspendedAt(changedAt); p.setSuspensionReason(reason.trim());
+        audit(admin,AdminActionType.PROVIDER_SUSPENDED,AuditTargetType.PROVIDER,id,"ACTIVE","SUSPENDED",reason.trim());
+        publishProviderNotification(p, NotificationType.ACCOUNT_SUSPENDED, "Provider account suspended",
+                "Your service provider account has been suspended. Please contact Smart Serve AI support for assistance.",
+                "provider:" + id + ":suspended:" + changedAt);
+        return providerDto(p);
     }
 
     @Transactional
     public AdminProviderResponse activate(long adminId,long id) {
         User admin=admin(adminId); ProviderProfile p=findProviderForUpdate(id);
         if (p.getSuspendedAt()==null || active(p.getUser())) throw new ProviderProfileConflictException("Only administratively suspended providers can be activated.");
+        LocalDateTime changedAt = LocalDateTime.now(ZoneOffset.UTC);
         p.getUser().setIsActive(true); p.setSuspendedAt(null); p.setSuspensionReason(null);
-        audit(admin,AdminActionType.PROVIDER_ACTIVATED,AuditTargetType.PROVIDER,id,"SUSPENDED","ACTIVE",null); return providerDto(p);
+        audit(admin,AdminActionType.PROVIDER_ACTIVATED,AuditTargetType.PROVIDER,id,"SUSPENDED","ACTIVE",null);
+        publishProviderNotification(p, NotificationType.ACCOUNT_REACTIVATED, "Provider account reactivated",
+                "Your service provider account has been reactivated.",
+                "provider:" + id + ":reactivated:" + changedAt);
+        return providerDto(p);
     }
 
     @Transactional(readOnly = true)
@@ -212,6 +232,11 @@ public class AdminManagementService {
 
     private void audit(User admin,AdminActionType action,AuditTargetType type,Long id,String old,String next,String reason) {
         AdminAuditLog a=new AdminAuditLog(); a.setAdmin(admin);a.setAction(action);a.setTargetType(type);a.setTargetId(id);a.setPreviousStatus(old);a.setNewStatus(next);a.setReason(reason);audits.save(a);
+    }
+    private void publishProviderNotification(ProviderProfile provider, NotificationType type, String title,
+            String message, String eventKey) {
+        events.publishEvent(new NotificationRequestedEvent(provider.getUser().getId(), eventKey, title, message,
+                type, "PROVIDER", provider.getId(), "Smart Serve AI account update", message));
     }
     private User admin(long id) { return users.findById(id).filter(u->active(u)&&u.getRole()!=null&&u.getRole().getName()==RoleName.ADMIN).orElseThrow(()->new AccessDeniedException("Admin access required.")); }
     private ProviderProfile findProvider(long id) { return providers.findById(id)

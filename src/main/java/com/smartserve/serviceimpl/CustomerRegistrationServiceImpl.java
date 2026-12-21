@@ -3,6 +3,7 @@ package com.smartserve.serviceimpl;
 import java.util.Locale;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,8 @@ import com.smartserve.repository.RoleRepository;
 import com.smartserve.repository.UserRepository;
 import com.smartserve.service.CustomerRegistrationService;
 import com.smartserve.service.EmailVerificationService;
+import com.smartserve.notification.enums.NotificationType;
+import com.smartserve.notification.service.NotificationRequestedEvent;
 import com.smartserve.util.PasswordPolicy;
 
 @Service
@@ -27,15 +30,17 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
     private final CustomerProfileRepository customerProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailVerificationService emailVerificationService;
+    private final ApplicationEventPublisher events;
 
     public CustomerRegistrationServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
             CustomerProfileRepository customerProfileRepository, PasswordEncoder passwordEncoder,
-            EmailVerificationService emailVerificationService) {
+            EmailVerificationService emailVerificationService, ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.customerProfileRepository = customerProfileRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailVerificationService = emailVerificationService;
+        this.events = events;
     }
 
     @Override
@@ -62,6 +67,11 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
         profile.setAddress(request.getAddress().trim());
         profile.setAlternateMobileNumber(blankToNull(request.getAlternateMobileNumber()));
         customerProfileRepository.save(profile);
+
+        events.publishEvent(new NotificationRequestedEvent(user.getId(), "registration:" + user.getId(),
+                "Registration successful", "Your Smart Serve AI account has been created successfully.",
+                NotificationType.REGISTRATION_SUCCESS, "USER", user.getId(),
+                "Welcome to Smart Serve AI", "Your account registration is complete. You can now sign in to Smart Serve AI."));
 
         return new CustomerRegisterResponse(user.getId(), user.getFullName(), user.getEmail(),
                 user.getPhoneNumber(), "USER", "ACTIVE");

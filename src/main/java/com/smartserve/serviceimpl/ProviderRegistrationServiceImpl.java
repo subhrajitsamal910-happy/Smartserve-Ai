@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,8 @@ import com.smartserve.service.IdentityVerificationService;
 import com.smartserve.service.ProviderRegistrationService;
 import com.smartserve.service.SecureFileStorageService;
 import com.smartserve.util.PasswordPolicy;
+import com.smartserve.notification.enums.NotificationType;
+import com.smartserve.notification.service.NotificationRequestedEvent;
 
 @Service
 public class ProviderRegistrationServiceImpl implements ProviderRegistrationService {
@@ -53,13 +56,15 @@ public class ProviderRegistrationServiceImpl implements ProviderRegistrationServ
     private final IdentityVerificationService identityVerificationService;
     private final SecureFileStorageService fileStorageService;
     private final String currentTermsVersion;
+    private final ApplicationEventPublisher events;
 
     public ProviderRegistrationServiceImpl(UserRepository userRepository, RoleRepository roleRepository,
             ProviderProfileRepository providerProfileRepository, ProviderServiceRepository providerServiceRepository,
             ProviderDocumentRepository providerDocumentRepository, ProviderTermsAcceptanceRepository termsRepository,
             PasswordEncoder passwordEncoder, EmailVerificationService emailVerificationService,
             IdentityVerificationService identityVerificationService, SecureFileStorageService fileStorageService,
-            @Value("${smartserve.registration.terms-version}") String currentTermsVersion) {
+            @Value("${smartserve.registration.terms-version}") String currentTermsVersion,
+            ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.providerProfileRepository = providerProfileRepository;
@@ -71,6 +76,7 @@ public class ProviderRegistrationServiceImpl implements ProviderRegistrationServ
         this.identityVerificationService = identityVerificationService;
         this.fileStorageService = fileStorageService;
         this.currentTermsVersion = currentTermsVersion;
+        this.events = events;
     }
 
     @Override
@@ -173,6 +179,11 @@ public class ProviderRegistrationServiceImpl implements ProviderRegistrationServ
             acceptance.setAccepted(true);
             acceptance.setAcceptedAt(LocalDateTime.now(ZoneOffset.UTC));
             termsRepository.save(acceptance);
+
+            events.publishEvent(new NotificationRequestedEvent(user.getId(), "registration:" + user.getId(),
+                    "Registration successful", "Your Smart Serve AI provider account has been created and is awaiting review.",
+                    NotificationType.REGISTRATION_SUCCESS, "USER", user.getId(),
+                    "Welcome to Smart Serve AI", "Your provider account registration is complete and is awaiting review."));
 
             return new ProviderRegisterResponse(user.getId(), user.getFullName(), user.getEmail(),
                     "SERVICE_PROVIDER", "PENDING");

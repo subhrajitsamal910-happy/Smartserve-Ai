@@ -20,6 +20,10 @@ import jakarta.persistence.LockModeType;
 
 public interface BookingRepository extends JpaRepository<Booking, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Booking> {
     @EntityGraph(attributePaths = {"customer", "provider", "provider.user", "providerService", "providerService.category"})
+    @Query("select b from Booking b where b.id = :id")
+    Optional<Booking> findDetailedById(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = {"customer", "provider", "provider.user", "providerService", "providerService.category"})
     @Override
     Page<Booking> findAll(Specification<Booking> specification, Pageable pageable);
 
