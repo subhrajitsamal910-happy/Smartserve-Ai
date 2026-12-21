@@ -21,6 +21,7 @@ import com.smartserve.dto.response.AdminProviderDocumentResponse;
 import com.smartserve.dto.response.ApiResponse;
 import com.smartserve.dto.response.PrivateFileContent;
 import com.smartserve.security.SmartServeUserDetails;
+import com.smartserve.service.AdminManagementService;
 import com.smartserve.service.ProviderProfileService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,9 +36,11 @@ import jakarta.validation.Valid;
 @Tag(name = "Admin Provider Documents", description = "Review provider verification documents")
 public class AdminProviderDocumentController {
     private final ProviderProfileService profileService;
+    private final AdminManagementService adminService;
 
-    public AdminProviderDocumentController(ProviderProfileService profileService) {
+    public AdminProviderDocumentController(ProviderProfileService profileService, AdminManagementService adminService) {
         this.profileService = profileService;
+        this.adminService = adminService;
     }
 
     @GetMapping("/pending")
@@ -70,7 +73,7 @@ public class AdminProviderDocumentController {
     public ResponseEntity<ApiResponse<AdminProviderDocumentResponse>> approve(Authentication authentication,
             @PathVariable Long documentId) {
         return ResponseEntity.ok(ApiResponse.success("Provider document approved.",
-                profileService.approveDocument(currentUserId(authentication), documentId)));
+                adminService.auditDocumentDecisionById(currentUserId(authentication), documentId, true, null)));
     }
 
     @PutMapping("/{documentId}/reject")
@@ -78,7 +81,7 @@ public class AdminProviderDocumentController {
     public ResponseEntity<ApiResponse<AdminProviderDocumentResponse>> reject(Authentication authentication,
             @PathVariable Long documentId, @Valid @RequestBody ProviderDocumentRejectionRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Provider document rejected.",
-                profileService.rejectDocument(currentUserId(authentication), documentId, request.getReason())));
+                adminService.auditDocumentDecisionById(currentUserId(authentication), documentId, false, request.getReason())));
     }
 
     private Long currentUserId(Authentication authentication) {

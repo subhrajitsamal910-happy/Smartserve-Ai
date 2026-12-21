@@ -20,4 +20,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailForUpdate(@Param("email") String email);
 
     boolean existsByEmail(String email);
+
+    long countByIsActiveTrue();
+
+    long countByIsActiveFalse();
+
+    long countByRole_Name(com.smartserve.entity.RoleName roleName);
+
+    long countByRole_NameAndIsActiveFalse(com.smartserve.entity.RoleName roleName);
 }

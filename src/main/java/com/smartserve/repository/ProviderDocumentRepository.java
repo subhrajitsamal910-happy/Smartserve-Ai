@@ -15,11 +15,22 @@ import com.smartserve.entity.ProviderDocumentType;
 public interface ProviderDocumentRepository extends JpaRepository<ProviderDocument, Long> {
 	List<ProviderDocument> findAllByProviderProfileIdOrderByUploadedAtDesc(Long providerProfileId);
 	Optional<ProviderDocument> findByIdAndProviderProfileUserId(Long id, Long userId);
+	@EntityGraph(attributePaths = {"providerProfile", "providerProfile.user", "reviewedBy", "replacesDocument"})
+	List<ProviderDocument> findAllByProviderProfileIdAndArchivedAtIsNullOrderByUploadedAtDesc(Long providerProfileId);
+	@EntityGraph(attributePaths = {"providerProfile", "providerProfile.user", "reviewedBy", "replacesDocument"})
+	Optional<ProviderDocument> findByIdAndProviderProfileIdAndArchivedAtIsNull(Long id, Long providerProfileId);
+	Optional<ProviderDocument> findTopByProviderProfileIdAndDocumentTypeAndArchivedAtIsNullOrderByIdDesc(
+			Long providerProfileId, ProviderDocumentType documentType);
+	long countByVerificationStatusAndArchivedAtIsNullAndDocumentTypeNot(
+			com.smartserve.entity.ProviderDocumentStatus status, ProviderDocumentType excludedType);
+	long countByArchivedAtIsNullAndDocumentTypeNot(ProviderDocumentType excludedType);
 	Optional<ProviderDocument> findTopByProviderProfileIdAndDocumentTypeOrderByIdDesc(
 			Long providerProfileId, ProviderDocumentType documentType);
 	Optional<ProviderDocument> findTopByProviderProfileIdAndDocumentTypeAndVerificationStatusOrderByIdDesc(
 			Long providerProfileId, ProviderDocumentType documentType,
 			com.smartserve.entity.ProviderDocumentStatus verificationStatus);
+	Optional<ProviderDocument> findTopByProviderProfileIdAndDocumentTypeInAndArchivedAtIsNullOrderByIdDesc(
+			Long providerProfileId, List<ProviderDocumentType> documentTypes);
 
 	@EntityGraph(attributePaths = {"providerProfile", "providerProfile.user", "reviewedBy", "replacesDocument"})
 	@Query("select d from ProviderDocument d where d.verificationStatus = com.smartserve.entity.ProviderDocumentStatus.PENDING "

@@ -120,7 +120,7 @@ public class ProviderRegistrationServiceImpl implements ProviderRegistrationServ
             user.setEmail(email);
             user.setPhoneNumber(request.getPersonal().getMobileNumber().trim());
             user.setPassword(passwordEncoder.encode(request.getPassword()));
-            user.setIsActive(false);
+            user.setIsActive(true);
             user.setRole(roleRepository.findByName(RoleName.SERVICE_PROVIDER)
                     .orElseThrow(() -> new RoleNotFoundException("SERVICE_PROVIDER")));
             user = userRepository.save(user);

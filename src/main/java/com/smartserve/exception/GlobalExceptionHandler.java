@@ -5,6 +5,10 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -21,6 +25,7 @@ import com.smartserve.dto.response.ApiResponse;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(OtpRateLimitException.class)
     public ResponseEntity<ApiResponse<Void>> rateLimit(OtpRateLimitException ex) {
@@ -133,6 +138,22 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    @ExceptionHandler(MarketplaceResourceNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> marketplaceNotFound(MarketplaceResourceNotFoundException ex) {
+        return response(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(MarketplaceConflictException.class)
+    public ResponseEntity<ApiResponse<Void>> marketplaceConflict(MarketplaceConflictException ex) {
+        return response(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler({DataIntegrityViolationException.class, ConcurrencyFailureException.class})
+    public ResponseEntity<ApiResponse<Void>> persistenceConflict(RuntimeException ex) {
+        LOGGER.info("Request conflicted with persisted state: {}", ex.getClass().getSimpleName());
+        return response(HttpStatus.CONFLICT, "The request conflicts with the current resource state.");
+    }
+
     @ExceptionHandler(ProviderFileTooLargeException.class)
     public ResponseEntity<ApiResponse<Void>> providerFileTooLarge(ProviderFileTooLargeException ex) {
         return response(HttpStatus.PAYLOAD_TOO_LARGE, ex.getMessage());
@@ -155,6 +176,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> unexpected(Exception ex) {
+        LOGGER.error("Unhandled request failure", ex);
         return response(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
     }
 

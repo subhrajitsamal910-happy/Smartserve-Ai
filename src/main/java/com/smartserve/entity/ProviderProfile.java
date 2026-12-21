@@ -73,6 +73,9 @@ public class ProviderProfile {
     private LocalDateTime approvalDate;
     @Column(length = 500) private String approvalRejectionReason;
 
+    private LocalDateTime suspendedAt;
+    @Column(length = 500) private String suspensionReason;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private IdentityVerificationStatus identityVerificationStatus = IdentityVerificationStatus.PENDING;

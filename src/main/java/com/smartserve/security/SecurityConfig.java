@@ -21,15 +21,21 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
 import java.util.List;
+import java.io.IOException;
+import jakarta.servlet.http.HttpServletResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartserve.dto.response.ApiResponse;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final ObjectMapper objectMapper;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.objectMapper = objectMapper;
     }
 
     @Bean
@@ -62,15 +68,12 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(errors -> errors
-                .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
-                .accessDeniedHandler((request, response, exception) -> {
-                    response.setStatus(HttpStatus.FORBIDDEN.value());
-                    response.setContentType(org.springframework.http.MediaType.APPLICATION_JSON_VALUE);
-                    String timestamp = java.time.Instant.now().toString();
-                    response.getWriter().write("{\"success\":false,\"message\":\"Access is forbidden.\","
-                            + "\"data\":null,\"timestamp\":\"" + timestamp + "\"}");
-                }))
+                .authenticationEntryPoint((request, response, exception) -> writeError(response,
+                        HttpStatus.UNAUTHORIZED, "Authentication is required."))
+                .accessDeniedHandler((request, response, exception) -> writeError(response,
+                        HttpStatus.FORBIDDEN, "Access is forbidden.")))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                 .requestMatchers(
                     "/swagger-ui.html",
                     "/swagger-ui/**",
@@ -90,5 +93,14 @@ public class SecurityConfig {
                 .anyRequest().authenticated());
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    private void writeError(HttpServletResponse response, HttpStatus status, String message) throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(org.springframework.http.MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8.name());
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        objectMapper.writeValue(response.getOutputStream(), ApiResponse.failure(message));
     }
 }

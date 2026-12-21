@@ -106,6 +106,58 @@ Provider self-service routes require a provider access token (`ROLE_SERVICE_PROV
 
 Admin document review routes require `ROLE_ADMIN`: `GET /api/admin/provider-documents/pending`, `GET /api/admin/provider-documents/{documentId}`, `GET /api/admin/provider-documents/{documentId}/file`, and `PUT` approve/reject actions. Rejections require a reason. The reviewer and decision time are persisted; decisions are one-way for each submission. Document verification does not alter provider approval status.
 
+### Admin management and provider approval
+
+The management API also requires `ROLE_ADMIN` and uses the existing JWT/session authentication:
+
+* `GET /api/admin/profile` and `GET /api/admin/dashboard` return the authenticated administrator's safe profile and database-backed counts.
+* `GET /api/admin/customers` and `/api/admin/providers` support `page`, `size` (maximum 100), `query`, `sortBy`, and `direction`; customers additionally accept `status`, `from`, and `to`, while providers accept approval, verification, and account-status filters. Details are available at `GET /api/admin/customers/{id}` and `/api/admin/providers/{id}`. Provider status collections are `/pending`, `/approved`, `/rejected`, and `/suspended` under `/api/admin/providers`.
+* `GET /api/admin/providers/{providerId}/documents` and `/{providerId}/documents/{documentId}` provide provider-scoped document metadata; append `/download` to retrieve a private file. The legacy `/api/admin/provider-documents` routes remain supported.
+* Provider review actions are `PATCH /api/admin/providers/{id}/approve`, `/reject`, `/suspend`, and `/activate`. Rejection and suspension requests require a reason. Provider approval requires the complete provider-profile checklist and approved identity verification; a suspended provider cannot be approved. Suspension/activation changes account status only and does not change approval or identity-verification status.
+* Document approval/rejection actions under the provider-scoped documents path are `PATCH` operations; the legacy document-review routes use `PUT`. All supported document and provider decisions create immutable records returned by paged `GET /api/admin/audit-logs`.
+
+Provider account status (`ACTIVE`/`SUSPENDED`), provider approval status (`PENDING`/`APPROVED`/`REJECTED`), and identity verification status are independent. Pending providers may authenticate to finish their profile, but are not approved to offer services.
+
+### Service marketplace and bookings
+
+All endpoints below use the existing JWT authentication and `{success,message,data,timestamp}` response envelope. Page-based endpoints accept `page` (zero-based), `size` (1–100), and whitelisted sort fields; invalid values return `400`.
+
+**Categories (`ROLE_ADMIN`)**
+
+* `POST /api/admin/service-categories` creates a category with `{ "name": "Plumbing", "description": "Home plumbing services", "imageUrl": null }` and returns `201`.
+* `GET /api/admin/service-categories` supports `query`, `active`, `page`, `size`, `sortBy`, and `direction`; `GET /{id}` retrieves one category.
+* `PUT /api/admin/service-categories/{id}` updates category details. `PATCH /{id}/activate` and `/deactivate` soft-toggle the category. A case-normalized unique database key prevents duplicate names; categories are not deleted.
+
+**Provider listings (`ROLE_SERVICE_PROVIDER`)**
+
+* `POST /api/provider/services` creates a service; `PUT /{serviceId}` updates the provider's own listing; `GET` lists owned services; `GET /{serviceId}` retrieves an owned service; and `PATCH /{serviceId}/activate` or `/deactivate` changes publication state.
+* The request includes `categoryId`, `serviceName`, `description`, `basePrice`, `pricingType` (`FIXED`, `HOURLY`, `STARTING_FROM`, `CUSTOM_QUOTE`), optional `estimatedDurationMinutes`, `serviceLocation`, `serviceCoverageArea`, `workingDays`, `workingHours`, and `homeServiceAvailable`. Prices use decimal amounts, cannot be negative, and the authenticated provider ID is never accepted from the request.
+* Creating, editing, or activating a listing requires an active, approved, unsuspended provider and an active category. Ownership violations return `404`; invalid state changes return `409`.
+
+**Customer discovery (`ROLE_USER`)**
+
+* `GET /api/customer/services/categories` lists active categories. `GET /categories/{categoryId}/services` lists public services in an active category.
+* `GET /search` accepts `query`, `categoryId`, `minPrice`, `maxPrice`, `location`, `page`, `size`, `sortBy`, and `direction`. `GET /{serviceId}` retrieves one discoverable listing.
+* Search results include only active listings in active categories from active, approved, unsuspended providers. Search covers service/category text, provider display name, and stored service/provider locations. Public listing DTOs do not include authentication or verification data.
+
+**Customer bookings (`ROLE_USER`)**
+
+* `POST /api/customer/bookings` accepts `serviceId`, `preferredBookingDate`, `preferredStartTime`, `preferredEndTime`, `serviceAddress`, and optional `customerNotes` / `additionalRequirements`; customer and provider IDs and initial `PENDING` status are server-derived. Price and pricing type are snapshotted.
+* `GET /api/customer/bookings` and `/history` accept an optional `status` plus paging/sort parameters. `GET /{bookingId}` and `GET /{bookingId}/history` are owner-scoped. `PATCH /{bookingId}/cancel` requires `{ "reason": "..." }`.
+
+**Provider bookings (`ROLE_SERVICE_PROVIDER`)**
+
+* `GET /api/provider/bookings`, `/pending`, and `/history` provide own requests/history; `GET /{bookingId}` and `/history` are ownership-scoped.
+* `PATCH /{bookingId}/accept`, `/confirm`, `/start`, `/complete`, `/reject`, and `/cancel` implement status transitions. Reject/cancel require `{ "reason": "..." }`. Only active, approved providers may accept; other mutations require ownership and a valid current status.
+
+**Admin monitoring (`ROLE_ADMIN`)**
+
+* `GET /api/admin/bookings` filters by `status`, `customerId`, `providerId`, `bookingId`, `from`, and `to` with paging/sort. `GET /{bookingId}`, `/statistics`, `/status/{status}`, and `/{bookingId}/history` provide detail and monitoring. No admin status mutation route is exposed.
+
+Lifecycle transitions are `PENDING -> ACCEPTED -> CONFIRMED -> IN_PROGRESS -> COMPLETED`, with `PENDING -> REJECTED` and eligible `PENDING`, `ACCEPTED`, or `CONFIRMED` bookings cancellable to `CANCELLED`. Completed/rejected/cancelled bookings cannot be restarted. Every transition, including creation, writes immutable `booking_status_history` with actor and role. A transaction locks the provider row while checking slot overlap on acceptance; pending requests do not reserve slots. Accepted, confirmed, and in-progress bookings block overlapping acceptance. There is no provider availability calendar or payment/refund integration. Booking domain events are published after commit as a notification integration point; this backend does not claim delivery.
+
+New persistence is additive: `service_categories`, `bookings`, and `booking_status_history`; the existing `provider_services` table gains category, pricing, activation, timestamps, version, and indexes. Existing provider-service rows remain readable, but listings without a managed category are intentionally not public/discoverable. Production deployments should apply reviewed additive migrations rather than rely on `ddl-auto=update`.
+
 ## Security and scope notes
 
 Access tokens are signed, issuer-checked, and expiry-checked. Requests also check the associated database session so logout/rotation immediately revokes the access token. Refresh-token values are stored as SHA-256 hashes. OTP values are stored using BCrypt and are not returned or logged. Public registration continues to assign only the existing `USER` or `SERVICE_PROVIDER` roles; admin routes require `ROLE_ADMIN`.

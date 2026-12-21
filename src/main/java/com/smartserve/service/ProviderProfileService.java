@@ -31,7 +31,10 @@ public interface ProviderProfileService {
     ProviderAccountResponse getAccount(Long userId);
     List<AdminProviderDocumentResponse> listPendingDocuments();
     AdminProviderDocumentResponse getAdminDocument(Long documentId);
+    List<AdminProviderDocumentResponse> listAdminDocuments(Long providerProfileId);
+    AdminProviderDocumentResponse getAdminDocument(Long providerProfileId, Long documentId);
     PrivateFileContent getAdminDocumentFile(Long documentId);
+    PrivateFileContent getAdminProviderPhoto(Long providerProfileId);
     AdminProviderDocumentResponse approveDocument(Long adminUserId, Long documentId);
     AdminProviderDocumentResponse rejectDocument(Long adminUserId, Long documentId, String reason);
 }

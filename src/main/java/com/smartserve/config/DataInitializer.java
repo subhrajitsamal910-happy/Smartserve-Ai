@@ -7,12 +7,14 @@ import java.util.Map;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.core.annotation.Order;
 
 import com.smartserve.entity.Role;
 import com.smartserve.entity.RoleName;
 import com.smartserve.repository.RoleRepository;
 
 @Component
+@Order(1)
 public class DataInitializer implements CommandLineRunner {
 
     private static final Map<RoleName, String> DEFAULT_ROLES = Map.of(

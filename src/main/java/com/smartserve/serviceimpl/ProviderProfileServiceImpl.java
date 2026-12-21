@@ -278,7 +278,9 @@ public class ProviderProfileServiceImpl implements ProviderProfileService {
         addIfMissing(missing, "Postal code", hasText(profile.getPinCode()));
         addIfMissing(missing, "Identity verification", profile.getIdentityVerificationStatus() == com.smartserve.entity.IdentityVerificationStatus.VERIFIED);
         boolean verifiedIdentityDocument = docs.stream().anyMatch(doc ->
-                (doc.getDocumentType() == ProviderDocumentType.GOVERNMENT_ID || doc.getDocumentType() == ProviderDocumentType.IDENTITY_PROOF)
+                (doc.getDocumentType() == ProviderDocumentType.GOVERNMENT_ID
+                        || doc.getDocumentType() == ProviderDocumentType.IDENTITY_PROOF
+                        || doc.getDocumentType() == ProviderDocumentType.AADHAAR_SUPPORTING_DOCUMENT)
                         && effectiveStatus(doc) == ProviderDocumentStatus.APPROVED);
         addIfMissing(missing, "Approved identity document", verifiedIdentityDocument);
         int total = 16;
@@ -310,8 +312,38 @@ public class ProviderProfileServiceImpl implements ProviderProfileService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<AdminProviderDocumentResponse> listAdminDocuments(Long providerProfileId) {
+        findProfileById(providerProfileId);
+        return documentRepository.findAllByProviderProfileIdAndArchivedAtIsNullOrderByUploadedAtDesc(providerProfileId)
+                .stream().filter(document -> document.getDocumentType() != ProviderDocumentType.PROFILE_PHOTO)
+                .map(this::toAdminDocumentResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminProviderDocumentResponse getAdminDocument(Long providerProfileId, Long documentId) {
+        findProfileById(providerProfileId);
+        ProviderDocument document = documentRepository.findByIdAndProviderProfileIdAndArchivedAtIsNull(documentId, providerProfileId)
+                .filter(value -> value.getDocumentType() != ProviderDocumentType.PROFILE_PHOTO)
+                .orElseThrow(ProviderDocumentNotFoundException::new);
+        return toAdminDocumentResponse(document);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PrivateFileContent getAdminDocumentFile(Long documentId) {
         return readFile(adminDocument(documentId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PrivateFileContent getAdminProviderPhoto(Long providerProfileId) {
+        findProfileById(providerProfileId);
+        ProviderDocument photo = documentRepository
+                .findTopByProviderProfileIdAndDocumentTypeAndArchivedAtIsNullOrderByIdDesc(
+                        providerProfileId, ProviderDocumentType.PROFILE_PHOTO)
+                .orElseThrow(ProviderDocumentNotFoundException::new);
+        return readFile(photo);
     }
 
     @Override
@@ -332,7 +364,8 @@ public class ProviderProfileServiceImpl implements ProviderProfileService {
     private AdminProviderDocumentResponse reviewDocument(Long adminUserId, Long documentId,
             ProviderDocumentStatus decision, String rejectionReason) {
         User reviewer = userRepository.findById(adminUserId)
-                .filter(user -> user.getRole() != null && user.getRole().getName() == RoleName.ADMIN)
+                .filter(user -> Boolean.TRUE.equals(user.getIsActive())
+                        && user.getRole() != null && user.getRole().getName() == RoleName.ADMIN)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Admin access required."));
         ProviderDocument document = documentRepository.findByIdForReview(documentId)
                 .filter(value -> value.getDocumentType() != ProviderDocumentType.PROFILE_PHOTO
@@ -392,6 +425,10 @@ public class ProviderProfileServiceImpl implements ProviderProfileService {
 
     private ProviderProfile findProfile(Long userId) {
         return profileRepository.findByUserId(userId).orElseThrow(ProviderProfileNotFoundException::new);
+    }
+
+    private ProviderProfile findProfileById(Long profileId) {
+        return profileRepository.findById(profileId).orElseThrow(ProviderProfileNotFoundException::new);
     }
 
     private ProviderDocument ownedDocument(Long userId, Long documentId) {
